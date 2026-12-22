@@ -74,7 +74,27 @@
   select.auto, input.auto { width: auto; margin: 0; }
   td.actions { white-space: nowrap; }
   td.actions button { margin: 2px 2px 2px 0; }
-  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #1d2330; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 14px; z-index: 10; }
+  .field-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+  .req { color: var(--no); font-size: 12px; margin-left: 4px; }
+  .receipt-box { margin-bottom: 18px; }
+  .receipt-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  label.filebtn { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 9px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; font-weight: 500; }
+  label.filebtn:hover { background: #f3f6fd; border-color: #c9dafc; }
+  .thumbs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .thumb { position: relative; width: 88px; height: 88px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #f8f9fb; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .pdf-thumb { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-size: 26px; padding: 4px; }
+  .pdf-thumb span { font-size: 10px; color: var(--muted); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+  .thumb .rm { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 22px; }
+  .linkbtn { background: none; border: none; padding: 4px 0 0; color: var(--primary); font-size: 13px; }
+  .linkbtn:hover { text-decoration: underline; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,20,30,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+  .modal { background: #fff; border-radius: 12px; width: min(760px, 100%); max-height: 92vh; display: flex; flex-direction: column; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .modal-body { overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-body img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); display: block; margin: 0 auto; }
+  .pdf-link { display: block; padding: 14px; border: 1px solid var(--line); border-radius: 8px; text-align: center; color: var(--primary); text-decoration: none; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #1d2330; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 14px; z-index: 30; }
   .toast.err { background: var(--no); }
 </style>
 </head>
@@ -98,11 +118,17 @@ const STATUS = { pending: '대기', approved: '승인', rejected: '반려' };
 const LEAVE_KINDS = ['연차', '오전반차', '오후반차', '병가', '경조사', '기타'];
 const APPLICANT = 'applicant:profiles!requests_user_id_fkey(name,department)';
 
+// 영수증 설정
+const BUCKET = 'receipts';
+const MAX_RECEIPTS = 5;
+const RECEIPT_REQUIRED = { meal: false, expense: false };   // 필수로 하려면 true 로 바꾸세요
+
 const state = {
   session: null, profile: null, tab: 'new', newType: 'leave',
   adminFilter: 'pending', typeFilter: '', search: '', approveRows: [],
   month: thisMonth(), reportRows: [],
   memberFilter: 'waiting', memberSearch: '', members: [],
+  rowCache: {},
 };
 
 if (SUPABASE_URL.includes('YOUR-PROJECT')) {
@@ -264,7 +290,16 @@ function viewNew() {
         <label>금액(원)<input type="number" name="amount" required min="0" step="1" inputmode="numeric" placeholder="0"></label>
       </div>
       <label>${t === 'meal' ? '내용' : '항목'}<input name="title" required placeholder="${t === 'meal' ? '예: 점심 식대 (거래처 미팅, 3명)' : '예: 택시비, 사무용품 구입'}"></label>
-      <label>${t === 'meal' ? '메모' : '사유'}<textarea name="reason" rows="3"></textarea></label>`;
+      <label>${t === 'meal' ? '메모' : '사유'}<textarea name="reason" rows="3"></textarea></label>
+      <div class="receipt-box">
+        <div class="field-title">영수증 ${RECEIPT_REQUIRED[t] ? '<span class="req">필수</span>' : '<span class="muted small">(선택)</span>'}</div>
+        <div class="receipt-btns">
+          <label class="filebtn">📷 사진 찍기<input type="file" id="camInput" accept="image/*" capture="environment" hidden></label>
+          <label class="filebtn">📎 파일 선택<input type="file" id="fileInput" accept="image/*,application/pdf" multiple hidden></label>
+        </div>
+        <div id="receiptPreview" class="thumbs"></div>
+        <p class="muted small">사진 또는 PDF, 최대 ${MAX_RECEIPTS}개까지 올릴 수 있습니다. 사진은 자동으로 크기를 줄여서 올립니다.</p>
+      </div>`;
 
   c.innerHTML = `
     <h2>새 신청</h2>
@@ -287,6 +322,37 @@ function viewNew() {
     s.addEventListener('change', sync);
   }
 
+  // 영수증 선택 · 미리보기
+  let receipts = [];
+  const preview = form.querySelector('#receiptPreview');
+  const drawPreview = () => {
+    if (!preview) return;
+    preview.querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
+    preview.innerHTML = receipts.map((file, i) => `
+      <div class="thumb">
+        ${file.type.startsWith('image/') ? `<img src="${URL.createObjectURL(file)}" alt="">` : `<div class="pdf-thumb">📄<span>${esc(file.name)}</span></div>`}
+        <button type="button" class="rm" data-idx="${i}" title="빼기">×</button>
+      </div>`).join('');
+  };
+  const addFiles = (list) => {
+    for (const file of list) {
+      if (receipts.length >= MAX_RECEIPTS) { toast(`영수증은 최대 ${MAX_RECEIPTS}개까지 올릴 수 있습니다.`, true); break; }
+      if (!file.type.startsWith('image/') && file.type !== 'application/pdf') { toast(`${file.name}: 사진이나 PDF만 올릴 수 있습니다.`, true); continue; }
+      receipts.push(file);
+    }
+    drawPreview();
+  };
+  form.querySelectorAll('#camInput, #fileInput').forEach((inp) => inp.addEventListener('change', (e) => {
+    addFiles([...e.target.files]);
+    e.target.value = '';
+  }));
+  preview?.addEventListener('click', (e) => {
+    const rm = e.target.closest('.rm');
+    if (!rm) return;
+    receipts.splice(Number(rm.dataset.idx), 1);
+    drawPreview();
+  });
+
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = new FormData(form);
@@ -302,20 +368,114 @@ function viewNew() {
       row.amount = parseInt(f.get('amount'), 10);
       row.title = f.get('title').trim();
       if (!Number.isFinite(row.amount) || row.amount < 0) { msg.textContent = '금액을 확인해 주세요.'; return; }
+      if (RECEIPT_REQUIRED[t] && !receipts.length) { msg.textContent = '영수증을 첨부해 주세요.'; return; }
     }
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
+    msg.textContent = '';
+    let paths = [];
+    if (receipts.length) {
+      btn.textContent = '영수증 올리는 중…';
+      try {
+        paths = await uploadReceipts(receipts);
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '신청하기';
+        msg.textContent = '영수증 업로드 실패: ' + err.message;
+        return;
+      }
+      row.receipt_paths = paths;
+    }
     const { error } = await supabase.from('requests').insert(row);
     btn.disabled = false;
-    if (error) { msg.textContent = '신청 실패: ' + error.message; return; }
+    btn.textContent = '신청하기';
+    if (error) {
+      if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+      msg.textContent = '신청 실패: ' + error.message;
+      return;
+    }
     toast(`${TYPE[t]} 신청이 접수되었습니다.`);
     state.tab = 'mine';
     renderShell();
   });
 }
 
+// ---------- 영수증 ----------
+// 사진을 최대 1600px JPEG로 줄임 (실패하면 원본 그대로)
+async function compressImage(file) {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') return file;
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch {
+    return file;
+  }
+}
+
+async function uploadReceipts(files) {
+  const uid = state.session.user.id;
+  const paths = [];
+  for (const original of files) {
+    const file = await compressImage(original);
+    if (file.size > 10 * 1024 * 1024) {
+      if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+      throw new Error(`${original.name}: 파일이 너무 큽니다 (최대 10MB).`);
+    }
+    const ext = file.type === 'application/pdf' ? 'pdf'
+      : ((file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg');
+    const path = `${uid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
+    if (error) {
+      if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+      throw error;
+    }
+    paths.push(path);
+  }
+  return paths;
+}
+
+function receiptBtn(r) {
+  const n = r.receipt_paths?.length || 0;
+  return n ? `<div><button class="linkbtn" data-action="receipt" data-id="${r.id}">🧾 영수증 ${n}장 보기</button></div>` : '';
+}
+
+async function showReceipts(id) {
+  const r = state.rowCache[id];
+  if (!r?.receipt_paths?.length) return;
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(r.receipt_paths, 60 * 60);
+  if (error) { toast('영수증을 불러오지 못했습니다: ' + error.message, true); return; }
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="modal">
+    <div class="modal-head">
+      <div><b>영수증</b> <span class="muted small">${esc(r.applicant?.name || '')} · ${esc(r.use_date)} · ${esc(r.title)} · ${won(r.amount)}</span></div>
+      <button class="ghost small" data-close>닫기</button>
+    </div>
+    <div class="modal-body">${data.map((d) => d.error || !d.signedUrl
+      ? '<p class="msg">이 파일을 불러오지 못했습니다.</p>'
+      : /\.pdf$/i.test(d.path || '')
+        ? `<a class="pdf-link" href="${esc(d.signedUrl)}" target="_blank" rel="noopener">📄 PDF 영수증 열기</a>`
+        : `<a href="${esc(d.signedUrl)}" target="_blank" rel="noopener" title="원본 크기로 보기"><img src="${esc(d.signedUrl)}" alt="영수증"></a>`).join('')}
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
+}
+
 // ---------- 표 ----------
 function table(rows, admin) {
+  rows.forEach((r) => { state.rowCache[r.id] = r; });
   const selectable = admin && rows.some((r) => r.status === 'pending');
   return `<div class="tablewrap"><table>
     <thead><tr>
@@ -327,7 +487,7 @@ function table(rows, admin) {
       <td>${fmtDT(r.created_at)}</td>
       ${admin ? `<td>${esc(r.applicant?.name)}<div class="muted small">${esc(r.applicant?.department)}</div></td>` : ''}
       <td><span class="type ${r.type}">${TYPE[r.type]}</span></td>
-      <td>${detail(r)}</td>
+      <td>${detail(r)}${receiptBtn(r)}</td>
       <td class="reason">${esc(r.reason)}</td>
       <td>${badge(r.status)}</td>
       <td>${admin ? adminCell(r) : mineCell(r)}</td>
@@ -361,7 +521,11 @@ async function cancelRequest(id) {
   const { data, error } = await supabase.from('requests').delete().eq('id', id).eq('status', 'pending').select();
   if (error) { toast('취소 실패: ' + error.message, true); return; }
   if (!data.length) toast('이미 처리된 신청은 취소할 수 없습니다.', true);
-  else toast('신청을 취소했습니다.');
+  else {
+    const paths = data.flatMap((r) => r.receipt_paths || []);
+    if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+    toast('신청을 취소했습니다.');
+  }
   VIEWS[state.tab]();
   if (state.profile.role === 'admin') updatePendingCount();
 }
@@ -487,10 +651,10 @@ async function viewReport() {
 }
 
 function downloadCsv() {
-  const head = ['부서', '신청자', '구분', '휴가종류', '시작일', '종료일', '휴가일수', '사용일', '항목/내용', '금액', '사유/메모', '관리자 의견', '승인일'];
+  const head = ['부서', '신청자', '구분', '휴가종류', '시작일', '종료일', '휴가일수', '사용일', '항목/내용', '금액', '사유/메모', '관리자 의견', '승인일', '영수증(장)'];
   const lines = [head, ...state.reportRows.map((r) => [
     r.applicant?.department, r.applicant?.name, TYPE[r.type], r.leave_kind, r.start_date, r.end_date, r.type === 'leave' ? leaveDays(r) : '',
-    r.use_date, r.title, r.amount, r.reason, r.admin_comment, r.decided_at?.slice(0, 10),
+    r.use_date, r.title, r.amount, r.reason, r.admin_comment, r.decided_at?.slice(0, 10), r.receipt_paths?.length || '',
   ])];
   const csv = '﻿' + lines.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -650,6 +814,7 @@ app.addEventListener('click', async (e) => {
     case 'mfilter': state.memberFilter = t.dataset.filter; viewMembers(); break;
     case 'setmember': setMember(id, t.dataset.field, t.dataset.value); break;
     case 'resetpw': resetPassword(id); break;
+    case 'receipt': showReceipts(id); break;
   }
 });
 
