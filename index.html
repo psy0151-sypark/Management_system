@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사내 신청 관리</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --line: #e3e6ea; --text: #1d2330; --muted: #6b7280;
+    --primary: #2f6fed; --primary-d: #1f56c4;
+    --ok: #16a34a; --no: #dc2626; --wait: #d97706;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; font-size: 15px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .brand { font-weight: 700; font-size: 17px; }
+  .user { display: flex; align-items: center; gap: 8px; }
+  nav { display: flex; gap: 4px; padding: 12px 20px 0; max-width: 1100px; margin: 0 auto; overflow-x: auto; }
+  nav button { background: none; border: none; padding: 10px 14px; font-size: 15px; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+  nav button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  main { max-width: 1100px; margin: 12px auto 40px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+  @media (max-width: 1140px) { main { margin: 12px 12px 40px; } }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  h2 { margin: 0 0 16px; font-size: 18px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  label { display: block; margin-bottom: 14px; font-size: 14px; font-weight: 600; }
+  input, select, textarea { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-weight: 400; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #c9dafc; border-color: var(--primary); }
+  input[readonly] { background: #f3f4f6; color: var(--muted); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+  form { max-width: 560px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; }
+  button:disabled { opacity: .6; cursor: default; }
+  .primary { background: var(--primary); color: #fff; border: none; padding: 11px 20px; font-weight: 600; }
+  .primary:hover { background: var(--primary-d); }
+  .ghost { background: #fff; border: 1px solid var(--line); padding: 6px 12px; color: var(--text); }
+  .ok { background: var(--ok); color: #fff; border: none; padding: 6px 12px; }
+  .no { background: #fff; color: var(--no); border: 1px solid #f3c2c2; padding: 6px 12px; }
+  button.small { font-size: 13px; padding: 5px 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; margin-bottom: 20px; background: #f8f9fb; }
+  .seg button { border: none; background: none; padding: 8px 18px; color: var(--muted); }
+  .seg button.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .msg { color: var(--no); font-size: 14px; min-height: 1em; }
+  .login { max-width: 380px; margin: 80px auto; }
+  .login form { margin-top: 24px; }
+  .login .primary { width: 100%; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; }
+  td.reason { max-width: 240px; color: var(--muted); white-space: pre-wrap; }
+  tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .badge.pending { background: #fef3c7; color: var(--wait); }
+  .badge.approved { background: #dcfce7; color: var(--ok); }
+  .badge.rejected { background: #fee2e2; color: var(--no); }
+  .badge.admin { background: #e0e9fd; color: var(--primary); }
+  .type { font-weight: 600; white-space: nowrap; }
+  .type.leave { color: #7c3aed; } .type.meal { color: #ea580c; } .type.expense { color: #0891b2; }
+  .decide { display: flex; gap: 6px; align-items: center; min-width: 260px; }
+  .decide input { margin: 0; padding: 6px 8px; font-size: 13px; }
+  .count { display: inline-block; margin-left: 6px; background: var(--no); color: #fff; border-radius: 999px; font-size: 11px; padding: 1px 7px; vertical-align: 2px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  .toolbar input { width: auto; margin: 0; }
+  .section + .section { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); }
+  .seg.full { display: flex; margin: 20px 0 0; }
+  .seg.full button { flex: 1; }
+  .seg.nomargin { margin-bottom: 0; }
+  select.auto, input.auto { width: auto; margin: 0; }
+  td.actions { white-space: nowrap; }
+  td.actions button { margin: 2px 2px 2px 0; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #1d2330; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 14px; z-index: 10; }
+  .toast.err { background: var(--no); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// ============ 설정: 본인 Supabase 값으로 바꾸세요 ============
+// Supabase 대시보드 상단 [Connect] 버튼에서 확인할 수 있습니다.
+const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_YOUR_KEY';
+// ============================================================
+
+const app = document.getElementById('app');
+const $ = (sel) => app.querySelector(sel);
+
+const TYPE = { leave: '휴가', meal: '식대', expense: '비용' };
+const STATUS = { pending: '대기', approved: '승인', rejected: '반려' };
+const LEAVE_KINDS = ['연차', '오전반차', '오후반차', '병가', '경조사', '기타'];
+const APPLICANT = 'applicant:profiles!requests_user_id_fkey(name,department)';
+
+const state = {
+  session: null, profile: null, tab: 'new', newType: 'leave',
+  adminFilter: 'pending', typeFilter: '', search: '', approveRows: [],
+  month: thisMonth(), reportRows: [],
+  memberFilter: 'waiting', memberSearch: '', members: [],
+};
+
+if (SUPABASE_URL.includes('YOUR-PROJECT')) {
+  app.innerHTML = `<div class="card login"><h2>설정이 필요합니다</h2>
+    <p>index.html 파일을 열어 <b>SUPABASE_URL</b>과 <b>SUPABASE_PUBLISHABLE_KEY</b>를 본인 프로젝트 값으로 바꿔 주세요.</p></div>`;
+  throw new Error('Supabase 설정 필요');
+}
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+// ---------- 도우미 ----------
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+// 휴대폰 번호: 010-1234-5678 → +821012345678 (Supabase 형식)
+function phoneDigits(v) { return String(v || '').replace(/\D/g, ''); }
+function isKoreanMobile(v) { return /^01[016789]\d{7,8}$/.test(phoneDigits(v)); }
+function toE164(v) { const d = phoneDigits(v); return d.startsWith('0') ? '+82' + d.slice(1) : '+' + d; }
+function fmtPhone(stored) {
+  let d = phoneDigits(stored);
+  if (d.startsWith('82')) d = '0' + d.slice(2);
+  return d.length === 11 ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d;
+}
+function won(n) { return n == null ? '' : Number(n).toLocaleString('ko-KR') + '원'; }
+function today() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+function thisMonth() { return today().slice(0, 7); }
+function fmtDT(t) { return t ? new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
+function badge(s) { return `<span class="badge ${s}">${STATUS[s]}</span>`; }
+function errBox(error) { return `<p class="msg">오류가 발생했습니다: ${esc(error.message)}</p>`; }
+function toast(msg, isErr = false) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (isErr ? ' err' : '');
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// 휴가 일수 (주말 제외, 공휴일은 반영하지 않음 / 반차 = 0.5일)
+function leaveDays(r) {
+  if (r.type !== 'leave') return 0;
+  if ((r.leave_kind || '').includes('반차')) return 0.5;
+  let n = 0;
+  const d = new Date(r.start_date + 'T00:00:00');
+  const end = new Date(r.end_date + 'T00:00:00');
+  while (d <= end) { const w = d.getDay(); if (w !== 0 && w !== 6) n++; d.setDate(d.getDate() + 1); }
+  return n;
+}
+
+function detail(r) {
+  if (r.type === 'leave') {
+    const range = r.end_date !== r.start_date ? `${esc(r.start_date)} ~ ${esc(r.end_date)}` : esc(r.start_date);
+    return `${esc(r.leave_kind)} · ${range} (${leaveDays(r)}일)`;
+  }
+  return `${esc(r.use_date)} · ${esc(r.title)} · <b>${won(r.amount)}</b>`;
+}
+
+// ---------- 로그인 / 가입 ----------
+function renderLogin(mode = 'login') {
+  const login = mode === 'login';
+  app.innerHTML = `
+    <div class="login card">
+      <h1>사내 신청 관리</h1>
+      <p class="muted">휴가 · 식대 · 비용 신청</p>
+      <div class="seg full">
+        <button data-action="authmode" data-mode="login" class="${login ? 'active' : ''}">로그인</button>
+        <button data-action="authmode" data-mode="signup" class="${login ? '' : 'active'}">회원가입</button>
+      </div>
+      <form id="authForm">
+        ${login ? '' : `
+          <label>이름<input name="name" required autocomplete="name"></label>
+          <label>부서<input name="department" placeholder="예: 영업팀"></label>`}
+        <label>휴대폰 번호<input type="tel" name="phone" required inputmode="numeric" autocomplete="tel" placeholder="010-1234-5678"></label>
+        <label>비밀번호<input type="password" name="password" required minlength="6" autocomplete="${login ? 'current-password' : 'new-password'}"></label>
+        ${login ? '' : '<label>비밀번호 확인<input type="password" name="password2" required minlength="6" autocomplete="new-password"></label>'}
+        <button class="primary" type="submit">${login ? '로그인' : '가입하기'}</button>
+        <p class="msg"></p>
+      </form>
+      <p class="muted small">${login ? '비밀번호를 잊었다면 관리자에게 초기화를 요청하세요.' : '가입 후 관리자가 승인하면 사용할 수 있습니다.'}</p>
+    </div>`;
+
+  $('#authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const msg = $('.msg');
+    const phone = f.get('phone');
+    if (!isKoreanMobile(phone)) { msg.textContent = '휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)'; return; }
+    if (!login && f.get('password') !== f.get('password2')) { msg.textContent = '두 비밀번호가 다릅니다.'; return; }
+    const btn = e.target.querySelector('button[type=submit]');
+    btn.disabled = true;
+    if (login) {
+      const { error } = await supabase.auth.signInWithPassword({ phone: toE164(phone), password: f.get('password') });
+      btn.disabled = false;
+      if (error) msg.textContent = '로그인 실패: 휴대폰 번호 또는 비밀번호를 확인하세요.';
+    } else {
+      const { data, error } = await supabase.auth.signUp({
+        phone: toE164(phone),
+        password: f.get('password'),
+        options: { data: { name: f.get('name').trim(), department: (f.get('department') || '').trim() } },
+      });
+      btn.disabled = false;
+      if (error) {
+        msg.textContent = /already|registered|exists/i.test(error.message) ? '이미 가입된 번호입니다. 로그인해 주세요.' : '가입 실패: ' + error.message;
+        return;
+      }
+      if (!data.session) {
+        msg.textContent = '가입은 됐지만 바로 로그인되지 않았습니다. 관리자에게 Supabase의 "Confirm phone" 설정이 꺼져 있는지 확인을 요청하세요.';
+      }
+    }
+  });
+}
+
+function renderWaiting() {
+  app.innerHTML = `<div class="card login">
+    <h2>가입 승인 대기 중</h2>
+    <p>${esc(state.profile.name)}님, 가입 신청이 접수되었습니다.<br>관리자가 승인하면 바로 사용할 수 있습니다.</p>
+    <p class="muted small">휴대폰: ${esc(fmtPhone(state.profile.phone))}${state.profile.department ? ' · ' + esc(state.profile.department) : ''}</p>
+    <div class="toolbar">
+      <button class="primary" data-action="recheck">승인 여부 다시 확인</button>
+      <button class="ghost" data-action="logout">로그아웃</button>
+    </div>
+  </div>`;
+}
+
+// ---------- 화면 틀 ----------
+function renderShell() {
+  const isAdmin = state.profile.role === 'admin';
+  const tabs = [['new', '새 신청'], ['mine', '내 신청 내역'],
+    ...(isAdmin ? [['approve', '승인 관리'], ['report', '월별 집계'], ['members', '직원 관리']] : []), ['me', '내 정보']];
+  if (!tabs.some(([k]) => k === state.tab)) state.tab = 'new';
+  app.innerHTML = `
+    <header>
+      <div class="brand">사내 신청 관리</div>
+      <div class="user">
+        <span>${esc(state.profile.name)}</span>
+        ${isAdmin ? '<span class="badge admin">관리자</span>' : ''}
+        <button data-action="logout" class="ghost small">로그아웃</button>
+      </div>
+    </header>
+    <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? 'active' : ''}">${l}${k === 'approve' ? '<span id="pendingCount"></span>' : ''}${k === 'members' ? '<span id="memberCount"></span>' : ''}</button>`).join('')}</nav>
+    <main id="content" class="card"><p class="muted">불러오는 중…</p></main>`;
+  VIEWS[state.tab]();
+  if (isAdmin) { updatePendingCount(); updateMemberCount(); }
+}
+
+// ---------- 새 신청 ----------
+function viewNew() {
+  const t = state.newType;
+  const c = $('#content');
+  const fields = t === 'leave' ? `
+      <label>휴가 종류<select name="leave_kind" required>${LEAVE_KINDS.map((k) => `<option>${k}</option>`).join('')}</select></label>
+      <div class="row">
+        <label>시작일<input type="date" name="start_date" required value="${today()}"></label>
+        <label>종료일<input type="date" name="end_date" required value="${today()}"></label>
+      </div>
+      <label>사유<textarea name="reason" rows="3" placeholder="예: 개인 사유"></textarea></label>`
+    : `
+      <div class="row">
+        <label>사용일<input type="date" name="use_date" required value="${today()}"></label>
+        <label>금액(원)<input type="number" name="amount" required min="0" step="1" inputmode="numeric" placeholder="0"></label>
+      </div>
+      <label>${t === 'meal' ? '내용' : '항목'}<input name="title" required placeholder="${t === 'meal' ? '예: 점심 식대 (거래처 미팅, 3명)' : '예: 택시비, 사무용품 구입'}"></label>
+      <label>${t === 'meal' ? '메모' : '사유'}<textarea name="reason" rows="3"></textarea></label>`;
+
+  c.innerHTML = `
+    <h2>새 신청</h2>
+    <div class="seg">${Object.entries(TYPE).map(([k, l]) => `<button data-action="type" data-type="${k}" class="${t === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+    <form id="reqForm">${fields}
+      <button class="primary" type="submit">신청하기</button>
+      <p class="msg"></p>
+    </form>`;
+
+  const form = c.querySelector('#reqForm');
+  if (t === 'leave') {
+    const kind = form.elements.leave_kind, s = form.elements.start_date, e = form.elements.end_date;
+    const sync = () => {
+      const half = kind.value.includes('반차');
+      if (half) e.value = s.value;
+      e.readOnly = half;
+      if (!half && e.value < s.value) e.value = s.value;
+    };
+    kind.addEventListener('change', sync);
+    s.addEventListener('change', sync);
+  }
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(form);
+    const msg = form.querySelector('.msg');
+    const row = { type: t, reason: (f.get('reason') || '').trim() || null };
+    if (t === 'leave') {
+      row.leave_kind = f.get('leave_kind');
+      row.start_date = f.get('start_date');
+      row.end_date = f.get('end_date');
+      if (row.end_date < row.start_date) { msg.textContent = '종료일이 시작일보다 빠릅니다.'; return; }
+    } else {
+      row.use_date = f.get('use_date');
+      row.amount = parseInt(f.get('amount'), 10);
+      row.title = f.get('title').trim();
+      if (!Number.isFinite(row.amount) || row.amount < 0) { msg.textContent = '금액을 확인해 주세요.'; return; }
+    }
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    const { error } = await supabase.from('requests').insert(row);
+    btn.disabled = false;
+    if (error) { msg.textContent = '신청 실패: ' + error.message; return; }
+    toast(`${TYPE[t]} 신청이 접수되었습니다.`);
+    state.tab = 'mine';
+    renderShell();
+  });
+}
+
+// ---------- 표 ----------
+function table(rows, admin) {
+  const selectable = admin && rows.some((r) => r.status === 'pending');
+  return `<div class="tablewrap"><table>
+    <thead><tr>
+      ${selectable ? '<th><input type="checkbox" id="checkAll" title="전체 선택"></th>' : ''}
+      <th>신청일시</th>${admin ? '<th>신청자</th>' : ''}<th>구분</th><th>내용</th><th>사유/메모</th><th>상태</th><th>${admin ? '처리' : '관리자 의견'}</th>
+    </tr></thead>
+    <tbody>${rows.map((r) => `<tr>
+      ${selectable ? `<td>${r.status === 'pending' ? `<input type="checkbox" class="pick" value="${r.id}">` : ''}</td>` : ''}
+      <td>${fmtDT(r.created_at)}</td>
+      ${admin ? `<td>${esc(r.applicant?.name)}<div class="muted small">${esc(r.applicant?.department)}</div></td>` : ''}
+      <td><span class="type ${r.type}">${TYPE[r.type]}</span></td>
+      <td>${detail(r)}</td>
+      <td class="reason">${esc(r.reason)}</td>
+      <td>${badge(r.status)}</td>
+      <td>${admin ? adminCell(r) : mineCell(r)}</td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+function mineCell(r) {
+  if (r.status === 'pending') return `<button class="ghost small" data-action="cancel" data-id="${r.id}">신청 취소</button>`;
+  return esc(r.admin_comment) || '<span class="muted">-</span>';
+}
+function adminCell(r) {
+  if (r.status !== 'pending') return `${esc(r.admin_comment)}<div class="muted small">${fmtDT(r.decided_at)} 처리</div>`;
+  return `<div class="decide">
+    <input id="cm-${r.id}" placeholder="의견 (선택)">
+    <button class="ok small" data-action="approve" data-id="${r.id}">승인</button>
+    <button class="no small" data-action="reject" data-id="${r.id}">반려</button>
+  </div>`;
+}
+
+// ---------- 내 신청 내역 ----------
+async function viewMine() {
+  const c = $('#content');
+  const { data, error } = await supabase.from('requests').select('*')
+    .eq('user_id', state.session.user.id).order('created_at', { ascending: false });
+  if (error) { c.innerHTML = errBox(error); return; }
+  c.innerHTML = '<h2>내 신청 내역</h2>' + (data.length ? table(data, false) : '<p class="muted">아직 신청 내역이 없습니다.</p>');
+}
+
+async function cancelRequest(id) {
+  if (!confirm('이 신청을 취소할까요?')) return;
+  const { data, error } = await supabase.from('requests').delete().eq('id', id).eq('status', 'pending').select();
+  if (error) { toast('취소 실패: ' + error.message, true); return; }
+  if (!data.length) toast('이미 처리된 신청은 취소할 수 없습니다.', true);
+  else toast('신청을 취소했습니다.');
+  VIEWS[state.tab]();
+  if (state.profile.role === 'admin') updatePendingCount();
+}
+
+// ---------- 승인 관리 (관리자) ----------
+async function viewApprove() {
+  const c = $('#content');
+  let q = supabase.from('requests').select(`*, ${APPLICANT}`).order('created_at', { ascending: false });
+  q = state.adminFilter === 'pending' ? q.eq('status', 'pending') : q.limit(500);
+  if (state.typeFilter) q = q.eq('type', state.typeFilter);
+  const { data, error } = await q;
+  if (error) { c.innerHTML = errBox(error); return; }
+  state.approveRows = data;
+  const filters = [['pending', '대기 중'], ['all', '전체 (최근 500건)']];
+  c.innerHTML = `<h2>승인 관리</h2>
+    <div class="toolbar">
+      <div class="seg nomargin">${filters.map(([k, l]) => `<button data-action="filter" data-filter="${k}" class="${state.adminFilter === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+      <select id="typeFilter" class="auto">
+        <option value="">전체 구분</option>
+        ${Object.entries(TYPE).map(([k, l]) => `<option value="${k}" ${state.typeFilter === k ? 'selected' : ''}>${l}</option>`).join('')}
+      </select>
+      <input id="nameSearch" class="auto" placeholder="이름·부서 검색" value="${esc(state.search)}">
+      <button class="ok" data-action="bulk" style="display:none" id="bulkBtn">선택 승인</button>
+    </div>
+    <div id="approveTable"></div>`;
+  c.querySelector('#typeFilter').addEventListener('change', (e) => { state.typeFilter = e.target.value; viewApprove(); });
+  c.querySelector('#nameSearch').addEventListener('input', (e) => { state.search = e.target.value; drawApproveTable(); });
+  drawApproveTable();
+}
+
+function drawApproveTable() {
+  const box = document.getElementById('approveTable');
+  if (!box) return;
+  const s = state.search.trim().toLowerCase();
+  const rows = s ? state.approveRows.filter((r) => `${r.applicant?.name || ''} ${r.applicant?.department || ''}`.toLowerCase().includes(s)) : state.approveRows;
+  box.innerHTML = rows.length ? table(rows, true)
+    : `<p class="muted">${state.adminFilter === 'pending' ? '대기 중인 신청이 없습니다.' : '신청 내역이 없습니다.'}</p>`;
+  const bulkBtn = document.getElementById('bulkBtn');
+  const refresh = () => {
+    const n = box.querySelectorAll('.pick:checked').length;
+    bulkBtn.style.display = n ? '' : 'none';
+    bulkBtn.textContent = `선택 승인 (${n}건)`;
+  };
+  box.querySelector('#checkAll')?.addEventListener('change', (e) => {
+    box.querySelectorAll('.pick').forEach((p) => { p.checked = e.target.checked; });
+    refresh();
+  });
+  box.querySelectorAll('.pick').forEach((p) => p.addEventListener('change', refresh));
+  refresh();
+}
+
+async function bulkApprove() {
+  const ids = [...document.querySelectorAll('#approveTable .pick:checked')].map((p) => Number(p.value));
+  if (!ids.length || !confirm(`선택한 ${ids.length}건을 승인할까요?`)) return;
+  const { data, error } = await supabase.from('requests')
+    .update({ status: 'approved', decided_by: state.session.user.id, decided_at: new Date().toISOString() })
+    .in('id', ids).eq('status', 'pending').select('id');
+  if (error) { toast('처리 실패: ' + error.message, true); return; }
+  toast(`${data.length}건을 승인했습니다.`);
+  viewApprove();
+  updatePendingCount();
+}
+
+async function decide(id, status) {
+  const comment = document.getElementById('cm-' + id)?.value.trim() || null;
+  if (status === 'rejected' && !comment && !confirm('의견 없이 반려할까요?')) return;
+  const { data, error } = await supabase.from('requests')
+    .update({ status, admin_comment: comment, decided_by: state.session.user.id, decided_at: new Date().toISOString() })
+    .eq('id', id).eq('status', 'pending').select();
+  if (error) { toast('처리 실패: ' + error.message, true); return; }
+  if (!data.length) toast('이미 처리되었거나 권한이 없습니다.', true);
+  else toast(status === 'approved' ? '승인했습니다.' : '반려했습니다.');
+  viewApprove();
+  updatePendingCount();
+}
+
+async function updatePendingCount() {
+  const { count } = await supabase.from('requests').select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  const el = document.getElementById('pendingCount');
+  if (el) el.innerHTML = count ? `<span class="count">${count}</span>` : '';
+}
+
+// ---------- 월별 집계 (관리자) ----------
+async function viewReport() {
+  const c = $('#content');
+  const m = state.month;
+  const [y, mo] = m.split('-').map(Number);
+  const first = `${m}-01`;
+  const last = `${m}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`;
+  const { data, error } = await supabase.from('requests').select(`*, ${APPLICANT}`)
+    .eq('status', 'approved')
+    .or(`and(use_date.gte.${first},use_date.lte.${last}),and(start_date.gte.${first},start_date.lte.${last})`)
+    .order('created_at');
+  if (error) { c.innerHTML = errBox(error); return; }
+  state.reportRows = data;
+
+  const byUser = {};
+  for (const r of data) {
+    const p = byUser[r.user_id] ??= { name: r.applicant?.name || '(알 수 없음)', dept: r.applicant?.department || '', leave: 0, meal: 0, expense: 0 };
+    if (r.type === 'leave') p.leave += leaveDays(r); else p[r.type] += r.amount || 0;
+  }
+  const list = Object.values(byUser).sort((a, b) => a.dept.localeCompare(b.dept, 'ko') || a.name.localeCompare(b.name, 'ko'));
+  const sum = list.reduce((s, p) => ({ leave: s.leave + p.leave, meal: s.meal + p.meal, expense: s.expense + p.expense }), { leave: 0, meal: 0, expense: 0 });
+
+  c.innerHTML = `<h2>월별 집계 <span class="muted small">(승인된 신청만)</span></h2>
+    <div class="toolbar">
+      <input type="month" id="monthPick" value="${m}">
+      <button class="ghost" data-action="csv" ${data.length ? '' : 'disabled'}>엑셀(CSV) 다운로드</button>
+    </div>
+    ${list.length ? `<div class="tablewrap"><table>
+      <thead><tr><th>부서</th><th>이름</th><th class="num">휴가(일)</th><th class="num">식대</th><th class="num">비용</th><th class="num">식대+비용</th></tr></thead>
+      <tbody>${list.map((p) => `<tr><td>${esc(p.dept)}</td><td>${esc(p.name)}</td><td class="num">${p.leave}</td><td class="num">${won(p.meal)}</td><td class="num">${won(p.expense)}</td><td class="num">${won(p.meal + p.expense)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">합계 (${list.length}명)</td><td class="num">${sum.leave}</td><td class="num">${won(sum.meal)}</td><td class="num">${won(sum.expense)}</td><td class="num">${won(sum.meal + sum.expense)}</td></tr></tfoot>
+    </table></div>
+    <p class="muted small">휴가는 시작일 기준 월에 집계되며, 주말은 빼고 계산합니다 (공휴일은 반영되지 않음).</p>`
+    : '<p class="muted">이 달에 승인된 신청이 없습니다.</p>'}`;
+
+  c.querySelector('#monthPick').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    state.month = e.target.value;
+    viewReport();
+  });
+}
+
+function downloadCsv() {
+  const head = ['부서', '신청자', '구분', '휴가종류', '시작일', '종료일', '휴가일수', '사용일', '항목/내용', '금액', '사유/메모', '관리자 의견', '승인일'];
+  const lines = [head, ...state.reportRows.map((r) => [
+    r.applicant?.department, r.applicant?.name, TYPE[r.type], r.leave_kind, r.start_date, r.end_date, r.type === 'leave' ? leaveDays(r) : '',
+    r.use_date, r.title, r.amount, r.reason, r.admin_comment, r.decided_at?.slice(0, 10),
+  ])];
+  const csv = '﻿' + lines.map((l) => l.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `신청집계_${state.month}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------- 직원 관리 (관리자) ----------
+async function viewMembers() {
+  const c = $('#content');
+  const { data, error } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
+  if (error) { c.innerHTML = errBox(error); return; }
+  state.members = data;
+  const waiting = data.filter((m) => !m.approved).length;
+  const filters = [['waiting', `승인 대기 / 중지 (${waiting})`], ['active', `사용 중 (${data.length - waiting})`], ['all', `전체 (${data.length})`]];
+  c.innerHTML = `<h2>직원 관리</h2>
+    <div class="toolbar">
+      <div class="seg nomargin">${filters.map(([k, l]) => `<button data-action="mfilter" data-filter="${k}" class="${state.memberFilter === k ? 'active' : ''}">${l}</button>`).join('')}</div>
+      <input id="memberSearch" class="auto" placeholder="이름·부서·번호 검색" value="${esc(state.memberSearch)}">
+    </div>
+    <div id="memberTable"></div>`;
+  c.querySelector('#memberSearch').addEventListener('input', (e) => { state.memberSearch = e.target.value; drawMembers(); });
+  drawMembers();
+}
+
+function drawMembers() {
+  const box = document.getElementById('memberTable');
+  if (!box) return;
+  const s = state.memberSearch.trim().toLowerCase();
+  const sDigits = phoneDigits(s);
+  const rows = state.members.filter((m) =>
+    (state.memberFilter === 'all' || (state.memberFilter === 'waiting' ? !m.approved : m.approved)) &&
+    (!s || `${m.name} ${m.department || ''}`.toLowerCase().includes(s) || (sDigits.length >= 3 && phoneDigits(fmtPhone(m.phone)).includes(sDigits))));
+  if (!rows.length) { box.innerHTML = '<p class="muted">해당하는 직원이 없습니다.</p>'; return; }
+  const me = state.session.user.id;
+  box.innerHTML = `<div class="tablewrap"><table>
+    <thead><tr><th>이름</th><th>부서</th><th>휴대폰</th><th>가입일</th><th>상태</th><th>권한</th><th>작업</th></tr></thead>
+    <tbody>${rows.map((m) => `<tr>
+      <td>${esc(m.name)}</td>
+      <td>${esc(m.department)}</td>
+      <td>${esc(fmtPhone(m.phone))}</td>
+      <td>${esc(m.created_at.slice(0, 10))}</td>
+      <td>${m.approved ? '<span class="badge approved">사용 중</span>' : '<span class="badge pending">승인 대기/중지</span>'}</td>
+      <td>${m.role === 'admin' ? '<span class="badge admin">관리자</span>' : '직원'}</td>
+      <td class="actions">${m.id === me ? '<span class="muted small">본인</span>' : `
+        ${m.approved
+          ? `<button class="ghost small" data-action="setmember" data-id="${m.id}" data-field="approved" data-value="false">사용 중지</button>`
+          : `<button class="ok small" data-action="setmember" data-id="${m.id}" data-field="approved" data-value="true">가입 승인</button>`}
+        ${m.role === 'admin'
+          ? `<button class="ghost small" data-action="setmember" data-id="${m.id}" data-field="role" data-value="employee">관리자 해제</button>`
+          : `<button class="ghost small" data-action="setmember" data-id="${m.id}" data-field="role" data-value="admin">관리자 지정</button>`}
+        <button class="ghost small" data-action="resetpw" data-id="${m.id}">비밀번호 초기화</button>`}
+      </td>
+    </tr>`).join('')}</tbody>
+  </table></div>`;
+}
+
+async function setMember(id, field, value) {
+  const m = state.members.find((x) => x.id === id);
+  const labels = { 'approved:true': '가입을 승인', 'approved:false': '사용을 중지', 'role:admin': '관리자로 지정', 'role:employee': '관리자에서 해제' };
+  if (!confirm(`${m?.name}님의 ${labels[`${field}:${value}`]}할까요?`)) return;
+  const patch = { [field]: field === 'approved' ? value === 'true' : value };
+  if (field === 'role' && value === 'admin') patch.approved = true;
+  const { data, error } = await supabase.from('profiles').update(patch).eq('id', id).select('id');
+  if (error || !data.length) { toast('처리 실패: ' + (error?.message || '권한이 없습니다.'), true); return; }
+  toast('변경했습니다.');
+  viewMembers();
+  updateMemberCount();
+}
+
+async function resetPassword(id) {
+  const m = state.members.find((x) => x.id === id);
+  const pw = prompt(`${m?.name}님의 임시 비밀번호를 입력하세요 (6자 이상).\n직원에게 알려 주고, 로그인 후 [내 정보]에서 바꾸도록 안내하세요.`);
+  if (pw == null) return;
+  if (pw.length < 6) { toast('비밀번호는 6자 이상이어야 합니다.', true); return; }
+  const { error } = await supabase.rpc('admin_reset_password', { target: id, new_password: pw });
+  if (error) { toast('초기화 실패: ' + error.message, true); return; }
+  toast('비밀번호를 초기화했습니다.');
+}
+
+async function updateMemberCount() {
+  const { count } = await supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('approved', false);
+  const el = document.getElementById('memberCount');
+  if (el) el.innerHTML = count ? `<span class="count">${count}</span>` : '';
+}
+
+// ---------- 내 정보 ----------
+function viewMe() {
+  const c = $('#content');
+  c.innerHTML = `
+    <div class="section">
+      <h2>내 정보</h2>
+      <form id="nameForm">
+        <label>휴대폰 번호<input value="${esc(fmtPhone(state.profile.phone))}" readonly></label>
+        <label>이름<input name="name" required value="${esc(state.profile.name)}"></label>
+        <label>부서<input name="department" value="${esc(state.profile.department)}"></label>
+        <button class="primary" type="submit">저장</button>
+        <p class="msg"></p>
+      </form>
+    </div>
+    <div class="section">
+      <h2>비밀번호 변경</h2>
+      <form id="pwForm">
+        <label>새 비밀번호<input type="password" name="pw" required minlength="6" autocomplete="new-password"></label>
+        <label>새 비밀번호 확인<input type="password" name="pw2" required minlength="6" autocomplete="new-password"></label>
+        <button class="primary" type="submit">비밀번호 변경</button>
+        <p class="msg"></p>
+      </form>
+    </div>`;
+
+  c.querySelector('#nameForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const patch = { name: f.get('name').trim(), department: f.get('department').trim() || null };
+    const { error } = await supabase.from('profiles').update(patch).eq('id', state.session.user.id);
+    if (error) { e.target.querySelector('.msg').textContent = '저장 실패: ' + error.message; return; }
+    Object.assign(state.profile, patch);
+    toast('저장했습니다.');
+    renderShell();
+  });
+
+  c.querySelector('#pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const msg = e.target.querySelector('.msg');
+    if (f.get('pw') !== f.get('pw2')) { msg.textContent = '두 비밀번호가 다릅니다.'; return; }
+    const { error } = await supabase.auth.updateUser({ password: f.get('pw') });
+    if (error) { msg.textContent = '변경 실패: ' + error.message; return; }
+    e.target.reset();
+    msg.textContent = '';
+    toast('비밀번호를 변경했습니다.');
+  });
+}
+
+const VIEWS = { new: viewNew, mine: viewMine, approve: viewApprove, report: viewReport, members: viewMembers, me: viewMe };
+
+// ---------- 클릭 처리 ----------
+app.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-tab],[data-action]');
+  if (!t) return;
+  if (t.dataset.tab) { state.tab = t.dataset.tab; renderShell(); return; }
+  const id = t.dataset.id;
+  switch (t.dataset.action) {
+    case 'logout': await supabase.auth.signOut(); break;
+    case 'type': state.newType = t.dataset.type; viewNew(); break;
+    case 'cancel': cancelRequest(id); break;
+    case 'approve': decide(id, 'approved'); break;
+    case 'reject': decide(id, 'rejected'); break;
+    case 'filter': state.adminFilter = t.dataset.filter; viewApprove(); break;
+    case 'csv': downloadCsv(); break;
+    case 'bulk': bulkApprove(); break;
+    case 'authmode': renderLogin(t.dataset.mode); break;
+    case 'recheck': state.profile = null; handleSession(state.session); break;
+    case 'mfilter': state.memberFilter = t.dataset.filter; viewMembers(); break;
+    case 'setmember': setMember(id, t.dataset.field, t.dataset.value); break;
+    case 'resetpw': resetPassword(id); break;
+  }
+});
+
+// ---------- 로그인 상태 ----------
+async function handleSession(session) {
+  if (session && state.profile && state.session?.user.id === session.user.id) { state.session = session; return; }
+  state.session = session;
+  if (!session) { state.profile = null; state.tab = 'new'; renderLogin(); return; }
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
+  if (error || !data) {
+    app.innerHTML = `<div class="card login"><h2>계정 정보를 찾을 수 없습니다</h2>
+      <p class="muted">관리자에게 문의하세요. (profiles 테이블에 이 계정이 없습니다)</p>
+      <button data-action="logout" class="ghost">로그아웃</button></div>`;
+    return;
+  }
+  state.profile = data;
+  if (!data.approved) { renderWaiting(); return; }
+  renderShell();
+}
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  setTimeout(() => handleSession(session), 0);
+});
+</script>
+</body>
+</html>
