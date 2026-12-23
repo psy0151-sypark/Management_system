@@ -123,12 +123,23 @@ const BUCKET = 'receipts';
 const MAX_RECEIPTS = 5;
 const RECEIPT_REQUIRED = { meal: false, expense: false };   // 필수로 하려면 true 로 바꾸세요
 
+// 식대 1건당 최대 금액은 [관리] 화면에서 관리자가 바꿉니다 (데이터베이스 app_settings 에 저장)
+const mealMax = () => state.settings.meal_max;   // null 이면 제한 없음
+const mealMaxMsg = () => `식대는 1건당 최대 ${won(mealMax())}까지 신청할 수 있습니다.`;
+
+async function loadSettings() {
+  const { data, error } = await supabase.from('app_settings').select('key, value');
+  state.settings = { meal_max: null };
+  if (!error) for (const r of data) state.settings[r.key] = r.value;
+}
+
 const state = {
   session: null, profile: null, tab: 'new', newType: 'leave',
   adminFilter: 'pending', typeFilter: '', search: '', approveRows: [],
   month: thisMonth(), reportRows: [],
   memberFilter: 'waiting', memberSearch: '', members: [],
   rowCache: {},
+  settings: { meal_max: null },
 };
 
 if (SUPABASE_URL.includes('YOUR-PROJECT')) {
@@ -256,7 +267,7 @@ function renderWaiting() {
 function renderShell() {
   const isAdmin = state.profile.role === 'admin';
   const tabs = [['new', '새 신청'], ['mine', '내 신청 내역'],
-    ...(isAdmin ? [['approve', '승인 관리'], ['report', '월별 집계'], ['members', '직원 관리']] : []), ['me', '내 정보']];
+    ...(isAdmin ? [['approve', '승인 관리'], ['report', '월별 집계'], ['members', '관리']] : []), ['me', '내 정보']];
   if (!tabs.some(([k]) => k === state.tab)) state.tab = 'new';
   app.innerHTML = `
     <header>
@@ -287,7 +298,7 @@ function viewNew() {
     : `
       <div class="row">
         <label>사용일<input type="date" name="use_date" required value="${today()}"></label>
-        <label>금액(원)<input type="number" name="amount" required min="0" step="1" inputmode="numeric" placeholder="0"></label>
+        <label>금액(원)${t === 'meal' && mealMax() != null ? ` <span class="muted small">최대 ${won(mealMax())}</span>` : ''}<input type="number" name="amount" required min="0" ${t === 'meal' && mealMax() != null ? `max="${mealMax()}"` : ''} step="1" inputmode="numeric" placeholder="0"></label>
       </div>
       <label>${t === 'meal' ? '내용' : '항목'}<input name="title" required placeholder="${t === 'meal' ? '예: 점심 식대 (거래처 미팅, 3명)' : '예: 택시비, 사무용품 구입'}"></label>
       <label>${t === 'meal' ? '메모' : '사유'}<textarea name="reason" rows="3"></textarea></label>
@@ -368,6 +379,7 @@ function viewNew() {
       row.amount = parseInt(f.get('amount'), 10);
       row.title = f.get('title').trim();
       if (!Number.isFinite(row.amount) || row.amount < 0) { msg.textContent = '금액을 확인해 주세요.'; return; }
+      if (t === 'meal' && mealMax() != null && row.amount > mealMax()) { msg.textContent = mealMaxMsg(); return; }
       if (RECEIPT_REQUIRED[t] && !receipts.length) { msg.textContent = '영수증을 첨부해 주세요.'; return; }
     }
     const btn = form.querySelector('button[type=submit]');
@@ -391,7 +403,12 @@ function viewNew() {
     btn.textContent = '신청하기';
     if (error) {
       if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
-      msg.textContent = '신청 실패: ' + error.message;
+      if (/meal_max/.test(error.message)) {
+        await loadSettings();   // 관리자가 한도를 바꿨을 수 있으므로 다시 불러옴
+        msg.textContent = mealMaxMsg();
+      } else {
+        msg.textContent = '신청 실패: ' + error.message;
+      }
       return;
     }
     toast(`${TYPE[t]} 신청이 접수되었습니다.`);
@@ -665,22 +682,57 @@ function downloadCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ---------- 직원 관리 (관리자) ----------
+// ---------- 관리 (관리자): 설정 + 직원 관리 ----------
 async function viewMembers() {
   const c = $('#content');
+  await loadSettings();
   const { data, error } = await supabase.from('profiles').select('*').order('created_at', { ascending: false });
   if (error) { c.innerHTML = errBox(error); return; }
   state.members = data;
   const waiting = data.filter((m) => !m.approved).length;
   const filters = [['waiting', `승인 대기 / 중지 (${waiting})`], ['active', `사용 중 (${data.length - waiting})`], ['all', `전체 (${data.length})`]];
-  c.innerHTML = `<h2>직원 관리</h2>
+  const mm = mealMax();
+  c.innerHTML = `
+    <div class="section">
+      <h2>설정</h2>
+      <form id="settingsForm">
+        <label>식대 1건당 최대 금액(원)
+          <input type="number" name="meal_max" min="0" step="1000" inputmode="numeric" value="${mm ?? ''}" placeholder="비워 두면 제한 없음">
+        </label>
+        <p class="muted small">현재: <b>${mm == null ? '제한 없음' : won(mm)}</b> · 바꾸면 이후 신청부터 적용되고, 이미 접수된 신청에는 영향이 없습니다.</p>
+        <button class="primary" type="submit">저장</button>
+        <p class="msg"></p>
+      </form>
+    </div>
+    <div class="section">
+    <h2>직원 관리</h2>
     <div class="toolbar">
       <div class="seg nomargin">${filters.map(([k, l]) => `<button data-action="mfilter" data-filter="${k}" class="${state.memberFilter === k ? 'active' : ''}">${l}</button>`).join('')}</div>
       <input id="memberSearch" class="auto" placeholder="이름·부서·번호 검색" value="${esc(state.memberSearch)}">
     </div>
-    <div id="memberTable"></div>`;
+    <div id="memberTable"></div>
+    </div>`;
+  c.querySelector('#settingsForm').addEventListener('submit', saveSettings);
   c.querySelector('#memberSearch').addEventListener('input', (e) => { state.memberSearch = e.target.value; drawMembers(); });
   drawMembers();
+}
+
+async function saveSettings(e) {
+  e.preventDefault();
+  const raw = String(new FormData(e.target).get('meal_max') || '').replace(/[^0-9]/g, '');
+  const value = raw === '' ? null : parseInt(raw, 10);
+  const label = value == null ? '제한 없음' : won(value);
+  if (!confirm(`식대 1건당 최대 금액을 ${label}(으)로 바꿀까요?`)) return;
+  const { data, error } = await supabase.from('app_settings')
+    .update({ value, updated_by: state.session.user.id, updated_at: new Date().toISOString() })
+    .eq('key', 'meal_max').select('value');
+  if (error || !data.length) {
+    e.target.querySelector('.msg').textContent = '저장 실패: ' + (error?.message || '설정을 찾을 수 없습니다. settings.sql 을 실행했는지 확인하세요.');
+    return;
+  }
+  state.settings.meal_max = data[0].value;
+  toast(`식대 최대 금액을 ${label}(으)로 바꿨습니다.`);
+  viewMembers();
 }
 
 function drawMembers() {
@@ -832,6 +884,7 @@ async function handleSession(session) {
   }
   state.profile = data;
   if (!data.approved) { renderWaiting(); return; }
+  await loadSettings();
   renderShell();
 }
 
